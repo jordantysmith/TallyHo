@@ -2,7 +2,7 @@
 
 const KEY = 'tallyho.v1';
 const MAX_PLAYERS = 8;
-const CONFETTI_COLORS = ['#d3f34b', '#e0785a', '#8ac6ff', '#e0b25a'];
+const CONFETTI_COLORS = ['#7d1f3a', '#1c1416', '#d9a04c'];
 
 const app = document.getElementById('app');
 
@@ -11,13 +11,14 @@ const app = document.getElementById('app');
 function defaultState() {
   return {
     screen: 'setup',        // setup | game | history | winner
-    players: [],            // {id, name}
+    players: [],            // {id, name, start, joinedAt}  start = starting score, joinedAt = hand index they joined before
     nextId: 1,
     target: null,
     mode: 'highest',        // highest | lowest
     hands: [],              // {scores: {id: number}, t: epoch ms}
     celebrated: false,      // winner screen already shown & dismissed via "keep playing"
     entry: null,            // {values: {id: string}, active: id}
+    addPlayer: null,        // {name, startMode: zero|match|custom, custom: string}
     expanded: null,         // expanded hand index on history screen
     confirmWipe: false,
   };
@@ -29,6 +30,8 @@ function load() {
     if (!raw) return defaultState();
     const s = JSON.parse(raw);
     if (!s || !Array.isArray(s.players) || !Array.isArray(s.hands)) return defaultState();
+    // v1 players had no start/joinedAt
+    s.players.forEach(p => { p.start = p.start ?? 0; p.joinedAt = p.joinedAt ?? 0; });
     return Object.assign(defaultState(), s);
   } catch {
     return defaultState();
@@ -46,7 +49,7 @@ function commit() { save(); render(); }
 
 function totals() {
   const t = {};
-  state.players.forEach(p => { t[p.id] = 0; });
+  state.players.forEach(p => { t[p.id] = p.start; });
   state.hands.forEach(h => {
     for (const id in h.scores) if (id in t) t[id] += h.scores[id];
   });
@@ -68,6 +71,12 @@ function pct(total, t) {
 
 function crossed(t) {
   return !!state.target && Object.values(t).some(v => v >= state.target);
+}
+
+function lastDelta(p) {
+  const last = state.hands[state.hands.length - 1];
+  if (!last || !(p.id in last.scores)) return null;
+  return last.scores[p.id];
 }
 
 function clamp(v, lo, hi) { return Math.min(hi, Math.max(lo, v)); }
@@ -94,7 +103,8 @@ function relTime(ts) {
 function handSummary(hand) {
   let best = null;
   for (const p of state.players) {
-    const d = hand.scores[p.id] ?? 0;
+    if (!(p.id in hand.scores)) continue;
+    const d = hand.scores[p.id];
     if (best === null || d > best.d) best = { name: p.name, d };
   }
   if (!best || best.d === 0) return 'all square';
@@ -110,6 +120,12 @@ function render() {
   if (state.screen === 'setup') {
     const target = app.querySelector('.target-input');
     if (target) target.value = state.target ?? '';
+  }
+  if (state.addPlayer) {
+    const name = app.querySelector('.ap-name-input');
+    if (name) name.value = state.addPlayer.name;
+    const custom = app.querySelector('.ap-custom-input');
+    if (custom) custom.value = state.addPlayer.custom;
   }
 }
 
@@ -148,7 +164,7 @@ function viewSetup() {
     </div>
   </div>
   <div class="screen-foot">
-    <button class="cta" data-action="start-game" ${canStart ? '' : 'disabled'}>Start Game 🎉</button>
+    <button class="cta" data-action="start-game" ${canStart ? '' : 'disabled'}>Start Game</button>
   </div>
 </div>`;
 }
@@ -158,22 +174,15 @@ function viewGame() {
   const order = ranked();
   const played = state.hands.length;
   const hasLeader = played > 0;
-  const leader = order[0];
   const sub = state.target
-    ? `${state.mode === 'highest' ? 'First to' : 'Lowest wins · to'} ${state.target} — Hand ${Math.max(played, 1)}`
-    : `${state.mode === 'lowest' ? 'Lowest wins — ' : ''}Hand ${Math.max(played, 1)}`;
-
-  let needsLine = '';
-  if (state.target && hasLeader && state.mode === 'highest' && !crossed(t)) {
-    const gap = state.target - t[leader.id];
-    needsLine = `<div class="needs-line">${esc(leader.name)} needs <b>${gap}</b> to win. No pressure. 🃏</div>`;
-  }
+    ? `${state.mode === 'highest' ? 'First to' : 'Lowest wins · to'} ${state.target} · Hand ${Math.max(played, 1)}`
+    : `${state.mode === 'lowest' ? 'Lowest wins · ' : ''}Hand ${Math.max(played, 1)}`;
 
   return `
 <div class="screen">
   <div class="board-head">
     <div>
-      <div class="board-logo anton">Tally<span class="accent">Ho!</span></div>
+      <div class="board-logo">Tally<span class="accent">Ho!</span></div>
       <div class="board-sub">${sub}</div>
     </div>
     <div class="head-btns">
@@ -184,22 +193,31 @@ function viewGame() {
   <div class="board-list">
     ${order.map((p, i) => {
       const isLeader = hasLeader && i === 0;
+      const last = lastDelta(p);
+      const toGo = state.target ? Math.max(0, state.target - t[p.id]) : null;
+      const grim = last !== null && last < 0;
       return `
     <div class="player-card ${isLeader ? 'leader' : ''}" data-pid="${p.id}">
-      <div class="rank anton">${i + 1}</div>
-      <div class="pc-mid">
-        <div class="pc-name">${esc(p.name)}${isLeader ? ' 👑' : ''}</div>
-        <div class="bar"><div class="bar-fill" style="width:${pct(t[p.id], t)}%"></div></div>
+      <div class="pc-top">
+        <div class="pc-name">${isLeader ? '👑 ' : ''}${esc(p.name)}${grim && !isLeader ? ' 😬' : ''}${isLeader ? '<span class="leader-chip">LEADER</span>' : ''}</div>
+        <div class="pc-total" data-total="${t[p.id]}">${fmt(t[p.id])}</div>
       </div>
-      <div class="pc-total anton" data-total="${t[p.id]}">${fmt(t[p.id])}</div>
+      <div class="bar"><div class="bar-fill" style="width:${pct(t[p.id], t)}%"></div></div>
+      ${played > 0 || state.target ? `
+      <div class="pc-foot">
+        <span>Last hand <b class="${last !== null && last < 0 ? 'neg' : ''}">${last === null ? '—' : fmtDelta(last)}</b></span>
+        ${toGo !== null ? `<span><b>${toGo}</b> to go</span>` : '<span></span>'}
+      </div>` : ''}
     </div>`;
     }).join('')}
-    ${needsLine}
+    ${state.players.length < MAX_PLAYERS ? `
+    <button class="add-mid-btn" data-action="open-add-player">＋ Add player mid-game</button>` : ''}
   </div>
   <div class="screen-foot">
     <button class="pill-cta" data-action="open-entry">＋ Add Scores</button>
   </div>
   ${state.entry ? viewEntry() : ''}
+  ${state.addPlayer ? viewAddPlayer() : ''}
 </div>`;
 }
 
@@ -233,7 +251,52 @@ function viewEntry() {
     <button class="kbtn" data-action="key" data-k="0">0</button>
     <button class="kbtn back" data-action="key" data-k="back">⌫</button>
   </div>
-  <button class="save-btn" data-action="save-hand">Save Hand ✨</button>
+  <button class="save-btn" data-action="save-hand">Save Hand</button>
+</div>`;
+}
+
+function viewAddPlayer() {
+  const ap = state.addPlayer;
+  const t = totals();
+  const vals = Object.values(t);
+  const matchScore = state.mode === 'highest' ? Math.min(...vals) : Math.max(...vals);
+  const matchLabel = state.mode === 'highest' ? 'Match the lowest score' : 'Match the highest score';
+  const seats = state.players.length + 1;
+  const name = ap.name.trim();
+  const canConfirm = name.length > 0 && (ap.startMode !== 'custom' || ap.custom !== '');
+  return `
+<div class="sheet-dim" data-action="close-add-player"></div>
+<div class="sheet" role="dialog" aria-label="Add player mid-game">
+  <div class="sheet-handle"></div>
+  <div class="ap-head">
+    <div class="sheet-title">Late to the party? 🎉</div>
+    <div class="ap-sub">Add a player any time — ${seats} of ${MAX_PLAYERS} seats taken.</div>
+  </div>
+  <input class="ap-name-input" data-input="ap-name" type="text" maxlength="14" placeholder="Player name…" autocomplete="off" enterkeyhint="done">
+  <div class="section">
+    <div class="section-label">Starts with</div>
+    <div class="ap-options">
+      <button class="ap-option ${ap.startMode === 'zero' ? 'selected' : ''}" data-action="ap-mode" data-mode="zero">
+        <span><span class="ap-opt-title">Zero points</span><br><span class="ap-opt-sub">Fresh start — catch up the hard way</span></span>
+        <span class="radio"></span>
+      </button>
+      <button class="ap-option ${ap.startMode === 'match' ? 'selected' : ''}" data-action="ap-mode" data-mode="match">
+        <span><span class="ap-opt-title">${matchLabel} · ${fmt(matchScore)}</span><br><span class="ap-opt-sub">Keeps the game fair-ish</span></span>
+        <span class="radio"></span>
+      </button>
+      <button class="ap-option ${ap.startMode === 'custom' ? 'selected' : ''}" data-action="ap-mode" data-mode="custom">
+        <span><span class="ap-opt-title">Custom amount</span><br><span class="ap-opt-sub">You negotiate, we tally</span></span>
+        ${ap.startMode === 'custom'
+          ? '<input class="ap-custom-input" data-input="ap-custom" type="text" inputmode="numeric" placeholder="0" autocomplete="off">'
+          : '<span class="radio"></span>'}
+      </button>
+    </div>
+  </div>
+  <div class="ap-note">${name ? esc(name) : 'New player'} joins at Hand ${state.hands.length + 1} — earlier hands show "—" in history</div>
+  <div class="ap-btns">
+    <button class="ap-cancel" data-action="close-add-player">Cancel</button>
+    <button class="ap-confirm" data-action="confirm-add-player" ${canConfirm ? '' : 'disabled'}>Deal them in</button>
+  </div>
 </div>`;
 }
 
@@ -260,7 +323,7 @@ function viewWinner() {
   </div>
   <div class="winner-foot">
     <div class="winner-btn-row">
-      <button class="ghost-btn" data-action="rematch">Rematch 🔁</button>
+      <button class="ghost-btn" data-action="rematch">Rematch</button>
       <button class="solid-btn" data-action="new-game">New Game</button>
     </div>
     <button class="keep-btn" data-action="keep-playing">Keep playing — scores keep counting →</button>
@@ -281,11 +344,13 @@ function viewHistory() {
     </div>
   </div>
   <div class="hist-list">
-    ${hands.length === 0 ? '<div class="hist-empty">No hands yet — go play some cards. 🃏</div>' : ''}
+    ${hands.length === 0 ? '<div class="hist-empty">No hands yet — go play some cards.</div>' : ''}
     ${hands.map((hand, i) => {
       const open = state.expanded === i;
-      const meta = i === latest ? relTime(hand.t) : handSummary(hand);
-      const maxDelta = Math.max(...state.players.map(p => hand.scores[p.id] ?? 0));
+      const joiners = state.players.filter(p => p.joinedAt === i && i > 0);
+      let meta = i === latest ? relTime(hand.t) : handSummary(hand);
+      if (joiners.length) meta += ` · ${esc(joiners[0].name)}'s first hand`;
+      const maxDelta = Math.max(...state.players.filter(p => p.id in hand.scores).map(p => hand.scores[p.id]));
       return { i, hand, open, meta, maxDelta };
     }).reverse().map(({ i, hand, open, meta, maxDelta }) => `
     <div class="hand-card ${open ? 'open' : ''}">
@@ -296,9 +361,13 @@ function viewHistory() {
       ${open ? `
       <div class="hand-grid">
         ${state.players.map(p => {
-          const d = hand.scores[p.id] ?? 0;
+          if (!(p.id in hand.scores)) {
+            return `<div class="hand-cell"><span>${esc(p.name)}</span><b class="absent">—</b></div>`;
+          }
+          const d = hand.scores[p.id];
+          const isNew = p.joinedAt === i && i > 0;
           const cls = d < 0 ? 'neg' : d > 0 && d === maxDelta ? 'pos-top' : '';
-          return `<div class="hand-cell"><span>${esc(p.name)}</span><b class="${cls}">${fmtDelta(d)}</b></div>`;
+          return `<div class="hand-cell"><span>${esc(p.name)}${isNew ? ' 🆕' : ''}</span><b class="${cls}">${fmtDelta(d)}</b></div>`;
         }).join('')}
       </div>
       ${i === latest ? '<button class="undo-hand-btn" data-action="undo">↩ Undo this hand</button>' : ''}` : ''}
@@ -341,8 +410,8 @@ function animateBoard(prev) {
     // count the total up/down from its previous value
     const totalEl = el.querySelector('.pc-total');
     const to = parseInt(totalEl.dataset.total, 10);
-    const from = prev.totals[pid] ?? 0;
-    if (from !== to) {
+    const from = prev.totals[pid];
+    if (from !== undefined && from !== to) {
       el.classList.add('flash');
       countUp(totalEl, from, to);
     }
@@ -368,7 +437,7 @@ function spawnConfetti() {
     const c = document.createElement('div');
     const round = Math.random() < 0.35;
     c.className = 'confetti' + (round ? ' round' : '');
-    const w = round ? 8 + Math.random() * 4 : 8 + Math.random() * 4;
+    const w = 8 + Math.random() * 4;
     c.style.width = w + 'px';
     c.style.height = (round ? w : 13 + Math.random() * 5) + 'px';
     c.style.left = Math.random() * 100 + '%';
@@ -396,7 +465,7 @@ function addPlayer() {
   if (!input) return;
   const name = input.value.trim();
   if (!name || state.players.length >= MAX_PLAYERS) return;
-  state.players.push({ id: String(state.nextId++), name });
+  state.players.push({ id: String(state.nextId++), name, start: 0, joinedAt: 0 });
   commit();
   const next = app.querySelector('[data-input="name"]');
   if (next) next.focus();
@@ -404,12 +473,33 @@ function addPlayer() {
 
 function startGame() {
   if (state.players.length < 2) return;
+  state.players.forEach(p => { p.start = 0; p.joinedAt = 0; });
   state.hands = [];
   state.celebrated = false;
   state.entry = null;
+  state.addPlayer = null;
   state.expanded = null;
   state.screen = 'game';
   commit();
+}
+
+function confirmAddPlayer() {
+  const ap = state.addPlayer;
+  if (!ap) return;
+  const name = ap.name.trim();
+  if (!name || state.players.length >= MAX_PLAYERS) return;
+  let start = 0;
+  if (ap.startMode === 'match') {
+    const vals = Object.values(totals());
+    start = state.mode === 'highest' ? Math.min(...vals) : Math.max(...vals);
+  } else if (ap.startMode === 'custom') {
+    const v = parseInt(ap.custom, 10);
+    start = Number.isFinite(v) ? v : 0;
+  }
+  state.players.push({ id: String(state.nextId++), name, start, joinedAt: state.hands.length });
+  state.addPlayer = null;
+  commit();
+  toast(`${name} joins at Hand ${state.hands.length + 1}`);
 }
 
 function openEntry() {
@@ -511,6 +601,18 @@ app.addEventListener('click', ev => {
     case 'key': keypadPress(el.dataset.k); break;
     case 'save-hand': saveHand(); break;
     case 'undo': undoHand(); break;
+    case 'open-add-player':
+      state.addPlayer = { name: '', startMode: 'zero', custom: '' };
+      commit();
+      app.querySelector('.ap-name-input')?.focus();
+      break;
+    case 'close-add-player': state.addPlayer = null; commit(); break;
+    case 'ap-mode':
+      state.addPlayer.startMode = el.dataset.mode;
+      commit();
+      if (el.dataset.mode === 'custom') app.querySelector('.ap-custom-input')?.focus();
+      break;
+    case 'confirm-add-player': confirmAddPlayer(); break;
     case 'open-history': state.confirmWipe = false; state.expanded = state.hands.length - 1; state.screen = 'history'; commit(); break;
     case 'back-to-game': state.confirmWipe = false; state.screen = 'game'; commit(); break;
     case 'toggle-hand': {
@@ -521,12 +623,14 @@ app.addEventListener('click', ev => {
     }
     case 'wipe-new-game': wipeNewGame(); break;
     case 'rematch':
+      state.players.forEach(p => { p.start = 0; p.joinedAt = 0; });
       state.hands = [];
       state.celebrated = false;
       state.screen = 'game';
       commit();
       break;
     case 'new-game':
+      state.players.forEach(p => { p.start = 0; p.joinedAt = 0; });
       state.hands = [];
       state.celebrated = false;
       state.screen = 'setup';
@@ -537,23 +641,53 @@ app.addEventListener('click', ev => {
 });
 
 app.addEventListener('input', ev => {
-  const input = ev.target.closest('[data-input="target"]');
-  if (!input) return;
-  const digits = input.value.replace(/\D/g, '').slice(0, 5);
-  if (input.value !== digits) input.value = digits;
-  state.target = digits ? parseInt(digits, 10) : null;
-  save(); // no re-render — keep focus in the field
+  const target = ev.target.closest('[data-input="target"]');
+  if (target) {
+    const digits = target.value.replace(/\D/g, '').slice(0, 5);
+    if (target.value !== digits) target.value = digits;
+    state.target = digits ? parseInt(digits, 10) : null;
+    save(); // no re-render — keep focus in the field
+    return;
+  }
+  const apName = ev.target.closest('[data-input="ap-name"]');
+  if (apName && state.addPlayer) {
+    state.addPlayer.name = apName.value;
+    save();
+    // keep the note line and confirm button in sync without stealing focus
+    const note = app.querySelector('.ap-note');
+    if (note) note.textContent = `${apName.value.trim() || 'New player'} joins at Hand ${state.hands.length + 1} — earlier hands show "—" in history`;
+    const confirm = app.querySelector('.ap-confirm');
+    if (confirm) confirm.disabled = !apName.value.trim() || (state.addPlayer.startMode === 'custom' && state.addPlayer.custom === '');
+    return;
+  }
+  const apCustom = ev.target.closest('[data-input="ap-custom"]');
+  if (apCustom && state.addPlayer) {
+    const clean = apCustom.value.replace(/(?!^-)\D/g, '').slice(0, 5);
+    if (apCustom.value !== clean) apCustom.value = clean;
+    state.addPlayer.custom = clean;
+    save();
+    const confirm = app.querySelector('.ap-confirm');
+    if (confirm) confirm.disabled = !state.addPlayer.name.trim() || clean === '';
+  }
 });
 
 app.addEventListener('keydown', ev => {
-  if (ev.key === 'Enter' && ev.target.closest('[data-input="name"]')) {
+  if (ev.key !== 'Enter') return;
+  if (ev.target.closest('[data-input="name"]')) {
     ev.preventDefault();
     addPlayer();
+  } else if (ev.target.closest('[data-input="ap-name"], [data-input="ap-custom"]')) {
+    ev.preventDefault();
+    confirmAddPlayer();
   }
 });
 
 // physical keyboard support for the score-entry sheet
 document.addEventListener('keydown', ev => {
+  if (state.addPlayer) {
+    if (ev.key === 'Escape') { state.addPlayer = null; commit(); }
+    return;
+  }
   if (!state.entry) return;
   if (/^[0-9]$/.test(ev.key)) keypadPress(ev.key);
   else if (ev.key === '-' || ev.key === '+') keypadPress('sign');
