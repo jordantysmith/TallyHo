@@ -372,9 +372,13 @@ input::placeholder { color: var(--dim); }
   display: flex;
   flex-direction: column;
   gap: 14px;
+  max-height: 100dvh;
   z-index: 50;
   animation: sheet-up .25s cubic-bezier(.22, 1, .36, 1);
 }
+/* on short screens only the player list shrinks — never the keypad or buttons */
+.sheet > * { flex-shrink: 0; }
+.sheet > .entry-scroll { flex-shrink: 1; min-height: 0; display: flex; flex-direction: column; }
 @keyframes sheet-up {
   from { transform: translate(-50%, 40px); opacity: 0; }
   to { transform: translate(-50%, 0); opacity: 1; }
@@ -397,13 +401,40 @@ input::placeholder { color: var(--dim); }
 
 /* ---------- Score entry ---------- */
 
+.entry-scroll { position: relative; }
+.entry-scroll::before,
+.entry-scroll::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 28px;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity .15s;
+  z-index: 1;
+}
+.entry-scroll::before { top: 0; background: linear-gradient(var(--bg), transparent); }
+.entry-scroll::after { bottom: 0; background: linear-gradient(transparent, var(--bg)); }
+.entry-scroll.can-up::before { opacity: 1; }
+.entry-scroll.can-down::after { opacity: 1; }
+
 .entry-rows {
   display: flex;
   flex-direction: column;
   gap: 8px;
   max-height: 38dvh;
+  min-height: 0;
   overflow-y: auto;
 }
+
+/* 6+ players: tighter rows so more names stay on screen */
+.entry-rows.compact { gap: 6px; }
+.entry-rows.compact .entry-row { padding: 9px 14px; border-radius: 13px; }
+.entry-rows.compact .entry-row.active { padding: 8.5px 13.5px; }
+.entry-rows.compact .er-name { font-size: 15px; }
+.entry-rows.compact .er-value { font-size: 20px; }
+.entry-rows.compact .cursor { height: 18px; vertical-align: -2px; }
 .entry-row {
   display: flex;
   align-items: center;

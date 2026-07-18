@@ -117,6 +117,7 @@ function render() {
   const views = { setup: viewSetup, game: viewGame, history: viewHistory, winner: viewWinner };
   app.innerHTML = views[state.screen]();
   if (state.screen === 'winner') spawnConfetti();
+  if (state.entry) initEntryScroll();
   if (state.screen === 'setup') {
     const target = app.querySelector('.target-input');
     if (target) target.value = state.target ?? '';
@@ -223,6 +224,7 @@ function viewGame() {
 
 function viewEntry() {
   const e = state.entry;
+  const compact = state.players.length >= 6;
   return `
 <div class="sheet-dim" data-action="close-entry"></div>
 <div class="sheet" role="dialog" aria-label="Enter hand scores">
@@ -231,7 +233,8 @@ function viewEntry() {
     <div class="sheet-title">Hand ${state.hands.length + 1} scores</div>
     <div class="sheet-hint">tap a row, punch it in</div>
   </div>
-  <div class="entry-rows">
+  <div class="entry-scroll">
+  <div class="entry-rows ${compact ? 'compact' : ''}">
     ${state.players.map(p => {
       const raw = e.values[p.id] ?? '';
       const active = e.active === p.id;
@@ -244,6 +247,7 @@ function viewEntry() {
       <span class="er-value ${neg ? 'neg' : zero && !active ? 'zero' : ''}">${shown}${active ? '<span class="cursor"></span>' : ''}</span>
     </button>`;
     }).join('')}
+  </div>
   </div>
   <div class="keypad">
     ${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(d => `<button class="kbtn" data-action="key" data-k="${d}">${d}</button>`).join('')}
@@ -379,6 +383,20 @@ function viewHistory() {
     </button>
   </div>
 </div>`;
+}
+
+function initEntryScroll() {
+  const wrap = app.querySelector('.entry-scroll');
+  const rows = app.querySelector('.entry-rows');
+  if (!wrap || !rows) return;
+  const active = rows.querySelector('.entry-row.active');
+  if (active) active.scrollIntoView({ block: 'nearest' });
+  const update = () => {
+    wrap.classList.toggle('can-up', rows.scrollTop > 4);
+    wrap.classList.toggle('can-down', rows.scrollTop + rows.clientHeight < rows.scrollHeight - 4);
+  };
+  rows.addEventListener('scroll', update, { passive: true });
+  update();
 }
 
 /* ---------- animations ---------- */
