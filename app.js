@@ -1,7 +1,8 @@
 'use strict';
 
 const KEY = 'tallyho.v1';
-const MAX_PLAYERS = 8;
+const MAX_PLAYERS = 16;
+const CROWDED = 9; // from this many players, scoreboard and standings switch to compact cards
 const CONFETTI_COLORS = ['#7d1f3a', '#1c1416', '#d9a04c'];
 
 const app = document.getElementById('app');
@@ -191,7 +192,7 @@ function viewGame() {
       <button class="icon-btn" data-action="open-history" aria-label="Hand history">≡</button>
     </div>
   </div>
-  <div class="board-list">
+  <div class="board-list ${state.players.length >= CROWDED ? 'compact' : ''}">
     ${order.map((p, i) => {
       const isLeader = hasLeader && i === 0;
       const last = lastDelta(p);
@@ -214,7 +215,7 @@ function viewGame() {
     ${state.players.length < MAX_PLAYERS ? `
     <button class="add-mid-btn" data-action="open-add-player">＋ Add player mid-game</button>` : ''}
   </div>
-  <div class="screen-foot">
+  <div class="screen-foot sticky-foot">
     <button class="pill-cta" data-action="open-entry">＋ Add Scores</button>
   </div>
   ${state.entry ? viewEntry() : ''}
@@ -317,7 +318,7 @@ function viewWinner() {
     <div class="winner-name">${esc(winner.name)} wins!</div>
     <div class="winner-stats">${t[winner.id]} points · ${state.hands.length} hand${state.hands.length === 1 ? '' : 's'} · absolute legend</div>
   </div>
-  <div class="standings">
+  <div class="standings ${state.players.length >= CROWDED ? 'compact' : ''}">
     ${order.map((p, i) => `
     <div class="standing ${i === 0 ? 'first' : ''}">
       <span class="s-rank">${i + 1}</span>

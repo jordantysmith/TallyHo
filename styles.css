@@ -196,6 +196,13 @@ input::placeholder { color: var(--dim); }
 }
 
 .screen-foot { padding: 16px 24px calc(30px + env(safe-area-inset-bottom)); }
+.sticky-foot {
+  position: sticky;
+  bottom: 0;
+  z-index: 5;
+  padding-top: 28px;
+  background: linear-gradient(rgba(247, 242, 238, 0), var(--bg) 28px);
+}
 
 .cta {
   display: block;
@@ -312,6 +319,15 @@ input::placeholder { color: var(--dim); }
 .pc-foot b { color: var(--ink); }
 .pc-foot b.neg { color: var(--neg); }
 .leader .pc-foot b:not(.neg) { color: var(--acc); }
+
+/* 9+ players: slimmer cards so the table fits on a couple of screens */
+.board-list.compact { gap: 8px; }
+.board-list.compact .player-card { padding: 11px 14px 10px; border-radius: 16px; }
+.board-list.compact .player-card.leader { padding: 10.5px 13.5px 9.5px; }
+.board-list.compact .pc-name { font-size: 16px; }
+.board-list.compact .pc-total { font-size: 24px; line-height: 1.1; }
+.board-list.compact .bar { height: 4px; margin-top: 7px; }
+.board-list.compact .pc-foot { margin-top: 6px; font-size: 12px; }
 
 .player-card.flash { animation: card-flash .7s ease-out; }
 @keyframes card-flash {
@@ -595,8 +611,10 @@ input::placeholder { color: var(--dim); }
 }
 
 .confetti-layer {
-  position: absolute;
+  position: fixed;
   inset: 0;
+  max-width: 430px;
+  margin: 0 auto;
   pointer-events: none;
   overflow: hidden;
 }
@@ -665,6 +683,12 @@ input::placeholder { color: var(--dim); }
 .standing.first .s-name { font-weight: 700; }
 .standing .s-total { font-size: 20px; font-weight: 700; }
 .standing.first .s-total { color: var(--acc); }
+
+.standings.compact { gap: 6px; }
+.standings.compact .standing { padding: 9px 16px; border-radius: 14px; }
+.standings.compact .standing.first { padding: 8.5px 15.5px; }
+.standings.compact .s-name { font-size: 15px; }
+.standings.compact .s-total { font-size: 17px; }
 
 .winner-foot {
   display: flex;

@@ -4,7 +4,7 @@ A lightweight, mobile-first card game scorekeeper. Dark theme, chartreuse accent
 
 ## Features
 
-- **Setup** — add 2–8 players, optional target score, highest-or-lowest-wins toggle
+- **Setup** — add 2–16 players (late arrivals can join mid-game, up to 16), optional target score, highest-or-lowest-wins toggle
 - **Scoreboard** — ranked ladder with running totals, progress bars toward the target, leader highlighted
 - **Score entry** — bottom-sheet keypad, negatives allowed, animated totals on save
 - **Winner screen** — confetti when a player crosses the target, with rematch / keep-playing options
