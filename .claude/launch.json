@@ -3,8 +3,8 @@
   "configurations": [
     {
       "name": "tallyho",
-      "runtimeExecutable": "npx",
-      "runtimeArgs": ["--yes", "serve", "-l", "4173", "."],
+      "runtimeExecutable": "node",
+      "runtimeArgs": ["dev-server.js"],
       "port": 4173
     }
   ]
